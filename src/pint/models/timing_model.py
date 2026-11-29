@@ -31,6 +31,7 @@ import abc
 import contextlib
 import copy
 import datetime
+import hashlib
 import inspect
 from collections import OrderedDict, defaultdict
 from functools import wraps
@@ -1931,21 +1932,57 @@ class TimingModel:
         derr = self.scaled_dm_uncertainty(toas).to_value(pint.dmu)
         return np.hstack((terr, derr)).astype(float)
 
-    def _noise_designmatrix_cache_key(self, toas: TOAs) -> Tuple[int, int, Tuple]:
-        """Build a cache key for noise design-matrix evaluation."""
+    # TOA table columns the noise bases and weights may depend on. Helper
+    # columns (e.g. the flag values cached by TOA selections) are left out
+    # because they are added to the table while the bases are computed; the
+    # mjd and tdb Time columns are covered by mjd_float and tdbld.
+    _noise_cache_toa_columns = (
+        "index",
+        "mjd_float",
+        "error",
+        "freq",
+        "obs",
+        "delta_pulse_number",
+        "tdbld",
+        "ssb_obs_pos",
+        "ssb_obs_vel",
+        "obs_sun_pos",
+    )
+
+    def _noise_designmatrix_cache_key(self, toas: TOAs) -> Tuple[int, str, Tuple]:
+        """Build a cache key for noise design-matrix evaluation.
+
+        The key covers the TOA data and not just the identity of the TOAs
+        object, since the TOAs can be changed in place (e.g. by
+        ``toas.table.sort()``).
+        """
         noise_params = self.get_params_of_component_type("NoiseComponent")
         noise_state = []
+        flags = set()
         for pname in noise_params:
             par = getattr(self, pname)
+            key = getattr(par, "key", None)
+            if isinstance(key, str) and key.startswith("-"):
+                flags.add(key[1:])
             noise_state.append(
                 (
                     pname,
                     repr(getattr(par, "quantity", None)),
-                    repr(getattr(par, "key", None)),
+                    repr(key),
                     repr(getattr(par, "key_value", None)),
                 )
             )
-        return (id(toas), len(toas), tuple(noise_state))
+
+        h = hashlib.blake2b(digest_size=16)
+        for name in self._noise_cache_toa_columns:
+            if name in toas.table.colnames:
+                h.update(name.encode())
+                h.update(np.ascontiguousarray(toas.table[name]).tobytes())
+        for flag in sorted(flags):
+            h.update(flag.encode())
+            h.update(repr([f.get(flag) for f in toas.table["flags"]]).encode())
+
+        return (len(toas), h.hexdigest(), tuple(noise_state))
 
     def noise_model_designmatrix(self, toas: TOAs) -> np.ndarray:
         """Returns the joint design/basis matrix for all noise components."""
