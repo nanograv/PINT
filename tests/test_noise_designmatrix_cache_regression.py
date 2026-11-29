@@ -3,6 +3,7 @@ import numpy as np
 from pint.config import examplefile
 from pint.models.timing_model import Component
 from pint.models import get_model_and_toas
+from pint.residuals import Residuals
 
 
 def _model_and_toas():
@@ -156,3 +157,49 @@ def test_noise_basis_weight_cache_invalidates_on_noise_parameter_change():
     assert second is third
     assert second.shape[0] == first.shape[0] + 2
     assert not np.array_equal(first, second)
+
+
+def test_noise_cache_invalidates_when_toas_sorted_in_place():
+    # https://github.com/nanograv/PINT/issues/2053
+    model, toas = _model_and_toas()
+    chi2_before = Residuals(toas, model).chi2
+
+    toas.table.sort("freq")
+
+    fresh_model, _ = _model_and_toas()
+    assert np.array_equal(
+        model.noise_model_designmatrix(toas),
+        fresh_model.noise_model_designmatrix(toas),
+    )
+    assert np.isclose(Residuals(toas, model).chi2, chi2_before, rtol=1e-6)
+
+
+def test_noise_cache_invalidates_when_toa_column_changed_in_place():
+    model, toas = _model_and_toas()
+    weights_before = model.noise_model_basis_weight(toas)
+
+    toas.table["tdbld"][-1] += 1000  # longer span changes the red-noise basis
+
+    fresh_model, _ = _model_and_toas()
+    assert np.allclose(
+        model.noise_model_designmatrix(toas),
+        fresh_model.noise_model_designmatrix(toas),
+    )
+    weights_after = model.noise_model_basis_weight(toas)
+    assert np.allclose(
+        weights_after, fresh_model.noise_model_basis_weight(toas), rtol=1e-12, atol=0
+    )
+    assert not np.allclose(weights_after, weights_before, rtol=1e-6, atol=0)
+
+
+def test_noise_cache_invalidates_when_ecorr_flag_changed_in_place():
+    model, toas = _model_and_toas()
+    U_before = model.noise_model_designmatrix(toas)
+
+    for flags in toas.table["flags"][:50]:
+        flags["f"] = "no_such_backend"
+
+    fresh_model, _ = _model_and_toas()
+    U_after = model.noise_model_designmatrix(toas)
+    assert U_after.shape != U_before.shape or not np.array_equal(U_after, U_before)
+    assert np.array_equal(U_after, fresh_model.noise_model_designmatrix(toas))

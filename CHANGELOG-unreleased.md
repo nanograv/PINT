@@ -22,4 +22,5 @@ the released changes.
 ### Fixed
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
+- Noise design matrix and basis weight cache went stale when the TOAs were changed in place (e.g. ``toas.table.sort()``), giving wrong ``chi2`` and GLS uncertainties
 ### Removed
