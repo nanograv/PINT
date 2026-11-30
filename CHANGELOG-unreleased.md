@@ -20,6 +20,7 @@ the released changes.
 - ``DMNOISE_FREF``: reference frequency (MHz) of the ``PLDMNoise`` amplitude, default 1400 MHz.
 - New JPL ephemeris download site
 ### Fixed
+- Fixed phase and uncertainty fitting for empirical Fourier light-curve templates.
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
 ### Removed
