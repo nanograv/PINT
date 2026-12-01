@@ -19,6 +19,7 @@ the released changes.
 - ``CM_FREF``: reference frequency (MHz) of the chromatic measure, default 1 MHz.
 - ``CHROMNOISE_FREF``: reference frequency (MHz) of the ``PLChromNoise`` amplitude, default 1400 MHz.
 - ``DMNOISE_FREF``: reference frequency (MHz) of the ``PLDMNoise`` amplitude, default 1400 MHz.
+- New JPL ephemeris download site
 - `SolarWindProxyRegression`: a solar wind model in which the electron density at 1 AU is a linear regression on an external solar activity proxy, `n_E(t) = SWPRBETA0 + SWPRBETA1 * P(t - SWPRLAG)`.
 - `pint.solar_indices`: downloading, caching and parsing of solar activity time series, with `f107` (daily 10.7 cm flux adjusted to 1 AU, DRAO Penticton), `ssn` (monthly international sunspot number, NOAA SWPC) and `ace_density` (ACE SWEPAM proton density, from a manual export). Downloading, caching, expiry and failure handling with the `pint.observatory.global_clock_corrections.get_file`.
 - Documentation section in `docs/examples/solar_wind.py` on the proxy regression model: where the series comes from, fitting the coefficients on simulated multi-frequency TOAs, interpreting the anticorrelation between them.
@@ -28,4 +29,5 @@ the released changes.
 - ``PLDMNoise`` scales its Fourier basis by ``(DMNOISE_FREF/f)**2`` instead of a hard-coded 1400 MHz reference (unchanged for the default ``DMNOISE_FREF``).
 ### Fixed
 - Updated coordinates of Keck in CI testing to reflect new astropy values
+- Unclear error during CI on macos related to ``TopoObs.separation()``
 ### Removed
