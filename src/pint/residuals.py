@@ -642,7 +642,7 @@ class Residuals:
         self,
         force_refit: bool = False,
         normalize: bool = True,
-        remove_only: Optional[List[str]] = None,
+        skip_removing: Optional[List[str]] = None,
     ) -> u.Quantity:
         """Compute whitened timing residuals (dimensionless).
 
@@ -652,7 +652,7 @@ class Residuals:
 
         If the `noise_ampls` attribute is available (such as for a
         post-fit residuals object), it will be used. Otherwise, a single
-        fitter step is taken. To ignore `noise_resids` and always perform
+        GLSFitter step is taken. To ignore `noise_ampls` and always perform
         a fit, use the `force_refit` option.
 
         Example usage::
@@ -668,12 +668,14 @@ class Residuals:
             Whether to take a fitter step even if `noise_resids` is present.
         normalize: bool, optional
             If `True`, normalize the result using scaled TOA uncertainties.
-        remove_only: list of str, optional
-            List of names of noise components which should be removed.
+        skip_removing: list of str, optional
+            List of names of noise components to exclude from the whitening,
+            i.e., for which the best-fit realization should not be subtracted.
             Each string should the name of a `NoiseComponent` class.
-            For example, to remove only power-law red noise, set
-            ``remove_only=["PLRedNoise"]``. If this is `None` (the default),
-            all correlated noise components will be removed.
+            For example, to remove chromatic noise but keep achromatic
+            power-law red noise, set ``skip_removing=["PLRedNoise"]``.
+            If this is `None` (the default), the best-fit realization of each
+            correlated noise component will be subtracted.
 
         See Also
         --------
@@ -685,16 +687,19 @@ class Residuals:
 
         self.calc_noise_ampls(force_refit=force_refit)
 
-        if remove_only is None:
-            remove_only = [
-                cname
-                for cname, component in self.model.components.items()
-                if component in self.model.NoiseComponent_list
-                and component.introduces_correlated_errors
-            ]
+        if skip_removing is None:
+            skip_removing = []
+
+        components_to_remove = [
+            cname
+            for cname, component in self.model.components.items()
+            if component in self.model.NoiseComponent_list
+            and component.introduces_correlated_errors
+            and cname not in skip_removing
+        ]
 
         whitened_resids = time_resids.copy()
-        for cname in remove_only:
+        for cname in components_to_remove:
             component = self.model.components[cname]
             noise_resids = (
                 component.get_noise_basis(self.toas)
