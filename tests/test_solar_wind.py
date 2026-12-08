@@ -1029,3 +1029,173 @@ def test_sw_proxy_is_selected_by_the_model_builder():
 
     bare = get_model(StringIO(_PROXY_PAR))
     assert not [c for c in bare.components if c.startswith("SolarWind")]
+
+
+def _drao_table(mjds, fluxes):
+    """A minimal DRAO fluxtable.txt, in the fixed-width two-line format."""
+    header = (
+        "fluxdate    fluxtime    fluxjulian    fluxcarrington  "
+        "fluxobsflux  fluxadjflux  fluxursi\n"
+        "----------  ----------  ------------  --------------  "
+        "-----------  -----------  ----------\n"
+    )
+    rows = []
+    for mjd, flux in zip(mjds, fluxes):
+        date = Time(mjd, format="mjd").strftime("%Y%m%d")
+        rows.append(
+            f"{date:<10}  {'170000':<10}  {mjd + 2400000.5:<12.3f}  "
+            f"{'002022.605':<14}  {flux:<11.1f}  {flux:<11.1f}  {flux:<10.1f}"
+        )
+    return header + "\n".join(rows) + "\n"
+
+
+@pytest.fixture
+def proxy_fluxtable(tmp_path):
+    """A DRAO table spanning the TOAs the proxy tests simulate."""
+    mjds = np.arange(_TSTART - 200, _TEND + 200, 10.0)
+    fluxes = 100.0 + 50.0 * np.sin(2 * np.pi * (mjds - _TSTART) / (11 * 365.25))
+    p = tmp_path / "fluxtable.txt"
+    p.write_text(_drao_table(mjds, fluxes))
+    return p
+
+
+def test_sw_proxy_loads_a_named_series_from_a_path(proxy_fluxtable):
+    """load_proxy_from_source reads SWPRSOURCE, and a path makes it ephemeral.
+
+    A path is machine-specific, so the model it produces cannot be rebuilt from
+    the par file and has to say so.
+    """
+    model = get_model(
+        StringIO(_PROXY_PAR + "SWPRBETA0 2.0\nSWPRBETA1 0.05\nSWPRSOURCE F107\n")
+    )
+    comp = model.components["SolarWindProxyRegression"]
+    with pytest.warns(UserWarning, match="CANNOT be written to a par file"):
+        comp.load_proxy_from_source(path=proxy_fluxtable)
+
+    assert comp.proxy_series.name == "f107"
+    assert comp.proxy_series.unit == sfu
+    assert comp.proxy_is_ephemeral
+
+
+def test_sw_proxy_resolves_its_series_on_first_use(proxy_fluxtable, monkeypatch):
+    """smoothed_proxy() resolves SWPRSOURCE rather than setup() doing it.
+
+    A model built from a par file alone evaluates, and stays serialisable because
+    the series came from the name the par file carries.
+    """
+    monkeypatch.setenv("PINT_SOLAR_INDICES", str(proxy_fluxtable.parent))
+    model = get_model(
+        StringIO(_PROXY_PAR + "SWPRBETA0 2.0\nSWPRBETA1 0.05\nSWPRSOURCE F107\n")
+    )
+    comp = model.components["SolarWindProxyRegression"]
+    assert comp.proxy_series is None
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        smoothed = comp.smoothed_proxy()
+
+    assert len(smoothed) > 100
+    assert not comp.proxy_is_ephemeral
+
+
+def test_sw_proxy_geometry_follows_swm1():
+    """SWM=1 uses the You et al. path length, which differs from SWM=0 at p != 2."""
+    model0, toas, _, _ = _proxy_model(swm=0)
+    model1, _, _, _ = _proxy_model(swm=1)
+    model1.SWP.value = 2.5
+    geom0 = model0.components["SolarWindProxyRegression"].solar_wind_geometry(toas)
+    geom1 = model1.components["SolarWindProxyRegression"].solar_wind_geometry(toas)
+    assert geom1.unit.is_equivalent(u.pc)
+    assert geom1.shape == geom0.shape
+    assert not np.allclose(geom1.to_value(u.pc), geom0.to_value(u.pc))
+
+
+def test_sw_proxy_d_dm_d_swp_is_the_density_times_the_geometry_derivative():
+    """dDM/dSWP = n_E(t) dS(t)/dSWP, with n_E the full regression."""
+    model, toas, _, _ = _proxy_model(swm=1)
+    model.SWP.value = 2.0
+    comp = model.components["SolarWindProxyRegression"]
+
+    d = comp.d_dm_d_swp(toas, "SWP")
+    expected = comp.sw_proxy_ne(toas) * comp.d_solar_wind_geometry_d_swp(toas, "SWP")
+    assert_allclose(
+        d.to_value(u.pc / u.cm**3), expected.to_value(u.pc / u.cm**3), rtol=1e-12
+    )
+    assert np.all(np.isfinite(d.value)) and np.any(d.value != 0.0)
+
+    # The density is the regression rather than a constant, so scaling both
+    # coefficients scales the derivative with it.
+    model.SWPRBETA0.value *= 3.0
+    model.SWPRBETA1.value *= 3.0
+    assert_allclose(
+        comp.d_dm_d_swp(toas, "SWP").to_value(u.pc / u.cm**3),
+        3.0 * d.to_value(u.pc / u.cm**3),
+        rtol=1e-12,
+    )
+
+
+def test_sw_proxy_swp_derivative_needs_a_variable_index():
+    """SWP has no meaning under SWM=0, so its derivative refuses rather than returns 0."""
+    model, toas, _, _ = _proxy_model(swm=0)
+    comp = model.components["SolarWindProxyRegression"]
+    with pytest.raises(ValueError, match="power-law index not valid"):
+        comp.d_solar_wind_geometry_d_swp(toas, "SWP")
+
+
+def test_sw_proxy_rejects_an_unsupported_swm():
+    """Only the two published geometries exist, and each entry point says so."""
+    model, toas, _, _ = _proxy_model(swm=0)
+    comp = model.components["SolarWindProxyRegression"]
+    with pytest.raises(ValueError, match="not implemented for SWM 2"):
+        model.SWM.value = 2
+        model.validate()
+
+    # Reached only by setting SWM past validate(), so each guard is its own check.
+    for call in (
+        lambda: comp.solar_wind_dm(toas),
+        lambda: comp.solar_wind_geometry(toas),
+        lambda: comp.d_solar_wind_geometry_d_swp(toas, "SWP"),
+    ):
+        with pytest.raises(NotImplementedError, match="not implemented for SWM 2"):
+            call()
+
+
+def test_sw_proxy_delay_derivatives_are_the_dm_derivatives_scaled():
+    """Every delay derivative goes through d_delay_d_dmparam.
+
+    That is what the fitter calls, so the registered delay functions have to be
+    the DM derivatives times dDelay/dDM rather than anything of their own.
+    """
+    model, toas, _, _ = _proxy_model(swm=1)
+    model.SWPRLAG.value = 5.0
+    model.SWP.value = 2.0
+    comp = model.components["SolarWindProxyRegression"]
+
+    for par in ("SWPRBETA0", "SWPRBETA1", "SWPRLAG", "SWP"):
+        delay_deriv = getattr(comp, f"d_delay_d_{par.lower()}")(toas, par)
+        assert_allclose(
+            delay_deriv.to_value(u.s / getattr(model, par).units),
+            comp.d_delay_d_dmparam(toas, par).to_value(u.s / getattr(model, par).units),
+            rtol=1e-12,
+        )
+
+
+def test_sw_proxy_print_par_is_silent_when_the_series_is_named(
+    proxy_fluxtable, monkeypatch
+):
+    """A model whose series came from SWPRSOURCE round-trips, so nothing is warned.
+
+    The warning exists for a proxy handed over as arrays; a named series is
+    exactly what the par file can reproduce.
+    """
+    monkeypatch.setenv("PINT_SOLAR_INDICES", str(proxy_fluxtable.parent))
+    model = get_model(
+        StringIO(_PROXY_PAR + "SWPRBETA0 2.0\nSWPRBETA1 0.05\nSWPRSOURCE F107\n")
+    )
+    comp = model.components["SolarWindProxyRegression"]
+    comp.load_proxy_from_source(download_policy="never")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        par = comp.print_par()
+    assert "F107" in par and "SWPRSOURCE" in par

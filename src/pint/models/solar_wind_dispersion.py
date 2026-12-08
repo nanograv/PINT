@@ -1383,6 +1383,14 @@ class SolarWindProxyRegression(SolarWindDispersionBase):
     .. paramtable::
         :class: pint.models.solar_wind_dispersion.SolarWindProxyRegression
 
+    See Also
+    --------
+    :doc:`/examples/solar_wind` : worked examples of every solar wind model, with the
+    proxy regression in the final section: resolving a series, choosing the smoothing,
+    fitting the coefficients and writing the result to a par file.
+
+    :mod:`pint.solar_indices` : the proxy series themselves, and where each is obtained.
+
     Notes
     -----
     The lag derivative is computed by central finite differences with a step of
@@ -1404,8 +1412,6 @@ class SolarWindProxyRegression(SolarWindDispersionBase):
     - Picone, J. M., Hedin, A. E., Drob, D. P., & Aikin, A. C. 2002, JGR, 107,
       A12, doi:10.1029/2002JA009430, which takes F10.7A, the 81 day centred
       average, as an input alongside the daily value
-
-    See :mod:`pint.solar_indices` for the other series and where each is obtained.
     """
 
     register = True

@@ -263,7 +263,8 @@ print(
 # The models above let the density vary in time only by fitting it piecewise (`SWX`). The
 # other option is to tie it to something measured independently. Solar wind density
 # tracks the solar cycle, and so do several published activity indices, so
-# `SolarWindProxyRegression` makes the density at 1 AU a linear regression on one of them:
+# ``:class:`~pint.models.solar_wind_dispersion.SolarWindProxyRegression` ``{=rst} makes the density at 1 AU a linear
+# regression on one of them:
 #
 # $$n_E(t) = \mathrm{SWPRBETA0} + \mathrm{SWPRBETA1} \times P(t - \mathrm{SWPRLAG})$$
 #
@@ -277,8 +278,8 @@ print(
 # | `SWPRBETA1` | cm$^{-3}$ per proxy unit | slope |
 # | `SWPRLAG` | day | lag applied to the proxy before interpolation |
 # | `SWPRSMOOTH` | day | width of the smoothing applied to the proxy, default 81 |
-# | `SWPRSMOOTHKERNEL` | - | which kernel, a key of `pint.solar_indices.SMOOTHING_KERNELS` |
-# | `SWPRSOURCE` | - | which series to use, a key of `pint.solar_indices.SOURCES` |
+# | `SWPRSMOOTHKERNEL` | - | which kernel, a key of ``:data:`~pint.solar_indices.SMOOTHING_KERNELS` ``{=rst} |
+# | `SWPRSOURCE` | - | which series to use, a key of ``:data:`~pint.solar_indices.SOURCES` ``{=rst} |
 # | `SWM`, `SWP` | - | geometry, same meaning as in the standard model |
 #
 # Since each proxy has its own units and the proxies are not normalized, `SWPRBETA1` is
@@ -292,7 +293,8 @@ print(
 # being constants multiplying the same geometry.
 #
 # Deviations of the solar wind dispersive delay from the inferred proxy regression can be
-# handled by a correlated noise component such as `PLSWNoise` or `TimeDomainSWNoise`.
+# handled by a correlated noise component such as ``:class:`~pint.models.noise_model.PLSWNoise` ``{=rst}
+# or ``:class:`~pint.models.noise_model.TimeDomainSWNoise` ``{=rst}.
 
 # %%
 import warnings
@@ -312,9 +314,10 @@ print(
 # %% [markdown]
 # ### Where the proxy series comes from
 #
-# `SWPRSOURCE` is resolved on first evaluation, by `pint.solar_indices`, so
-# `get_model(par)` gives a model that evaluates with no further setup: the par file on its
-# own still specifies the model completely. The series are downloaded and cached:
+# `SWPRSOURCE` is resolved on first evaluation, by ``:mod:`pint.solar_indices` ``{=rst},
+# so ``:func:`~pint.models.model_builder.get_model` ``{=rst} gives a model that evaluates with no
+# further setup: the par file on its own still specifies the model completely. The series
+# are downloaded and cached:
 #
 # | key | series | cadence |
 # |---|---|---|
@@ -322,15 +325,17 @@ print(
 # | `ssn` | international sunspot number, [NOAA SWPC](https://services.swpc.noaa.gov/json/solar-cycle/) | monthly |
 # | `ace_density` | in-situ proton density, [ACE SWEPAM](https://izw1.caltech.edu/ACE/ASC/level2/) | daily, manual export |
 #
-# `get_series` returns a `SolarIndexSeries`: the epochs as an `astropy.time.Time`, the
-# values as an `astropy.units.Quantity`, and the meta-data of the file it read, with
+# ``:func:`~pint.solar_indices.get_series` ``{=rst} returns a ``:class:`~pint.solar_indices.SolarIndexSeries` ``{=rst}:
+# the epochs as an ``:class:`astropy.time.Time` ``{=rst}, the values as an
+# ``:class:`astropy.units.Quantity` ``{=rst}, and the meta-data of the file it read, with
 # interpolation, bounds checking and smoothing as methods.
 #
 # Resolution goes through two tiers, the same way clock files do: an explicit `path=` or a
-# directory in `$PINT_SOLAR_INDICES`, then the cached download. `set_proxy` below takes input arrays
+# directory in `$PINT_SOLAR_INDICES`, then the cached download.
+# ``:meth:`~pint.models.solar_wind_dispersion.SolarWindProxyRegression.set_proxy` ``{=rst} below takes input arrays
 # directly, but cannot write a par file that no longer determines the model.
 # Downloading, caching, expiration and failure handling are all done through
-# `pint.observatory.global_clock_corrections.get_file`.
+# ``:func:`~pint.observatory.global_clock_corrections.get_file` ``{=rst}.
 #
 # `SWPRSMOOTH` is in days and is converted to samples using the series' median cadence, so
 # 81 days means 81 samples of daily F10.7 and 3 samples of the monthly sunspot number. The
@@ -338,7 +343,7 @@ print(
 # averages over associated rotational structure while leaving the longer trends in the data.
 #
 # `SWPRSMOOTHKERNEL` names the kernel itself, an entry of
-# `pint.solar_indices.SMOOTHING_KERNELS`, built from
+# ``:data:`~pint.solar_indices.SMOOTHING_KERNELS` ``{=rst}, built from
 # [astropy convolution kernels](https://docs.astropy.org/en/stable/convolution/):
 # `BOX` is an unweighted mean, `GAUSSIAN`, `TRIANGLE` and `HANN` are tapered, and
 # `TRAPEZOID` keeps a flat top over three quarters of the width. `SWPRSMOOTH` is the
@@ -496,7 +501,8 @@ axdm.legend()
 # `SWPRBETA0` and `SWPRBETA1` are strongly anticorrelated, so quite different pairs of
 # values give very similar `n_E(t)` series. Rather than looking at the values of these
 # parameters (which are proxy source dependent as well) it is often more useful to look at
-# `get_mean_ne()` and `sw_proxy_ne()`, which have a direct physical interpretation.
+# ``:meth:`~pint.models.solar_wind_dispersion.SolarWindProxyRegression.get_mean_ne` ``{=rst} and
+# ``:meth:`~pint.models.solar_wind_dispersion.SolarWindProxyRegression.sw_proxy_ne` ``{=rst}, which have a direct physical interpretation.
 
 # %%
 model_fit = get_model(StringIO(proxy_par))

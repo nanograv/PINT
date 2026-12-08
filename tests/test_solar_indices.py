@@ -257,6 +257,8 @@ def test_series_builds_its_time_lazily():
     series.evaluate([55005.0])
     assert series._time is None
     assert series.time.isot[0].startswith("2009-06-18")  # MJD 55000
+    # Built once: a second access reuses it rather than converting again.
+    assert series.time is series.time
 
 
 def test_series_smoothing_is_derived_and_cadence_aware():
@@ -457,6 +459,129 @@ def test_check_coverage_handles_empty_input():
         warnings.simplefilter("error")
         assert si.check_coverage([], [1.0, 2.0]) == (0, 0)
         assert si.check_coverage([1.0, 2.0], []) == (0, 0)
+
+
+def test_series_evaluate_rejects_an_empty_series():
+    """An empty series cannot be interpolated, and says so rather than indexing."""
+    empty = si.SolarIndexSeries(np.array([]), np.array([]) * si.sfu, name="nothing")
+    with pytest.raises(ValueError, match="is empty"):
+        empty.evaluate([54000.0])
+
+
+def test_drao_rejects_a_table_without_a_date_column(tmp_path):
+    """A fixed-width table that parses but is not the flux table."""
+    p = tmp_path / "other.txt"
+    p.write_text("a       b\n------  ------\n1       2\n")
+    with pytest.raises(ValueError, match="no 'fluxdate' column"):
+        si.parse_drao_f107(p)
+
+
+def test_drao_rejects_a_table_whose_rows_are_all_unusable(tmp_path):
+    """The flux columns use non-positive values for missing data."""
+    rows = [line for line in DRAO_TEXT.splitlines()[:2]]
+    rows += [
+        "20041028    170000      02453307.229  002022.605      -00001.0     -00001.0     -00001.0"
+    ]
+    p = tmp_path / "fluxtable.txt"
+    p.write_text("\n".join(rows) + "\n")
+    with pytest.raises(ValueError, match="no usable rows"):
+        si.parse_drao_f107(p)
+
+
+def test_noaa_rejects_a_series_whose_rows_are_all_sentinels(tmp_path):
+    """NOAA writes -1.0 where a quantity is missing, which is not data."""
+    p = tmp_path / "observed-solar-cycle-indices.json"
+    p.write_text('[{"time-tag": "1749-01", "ssn": 96.7, "f10.7": -1.0}]')
+    with pytest.raises(ValueError, match="no rows with a usable 'f10.7'"):
+        si.parse_noaa(p, "f10.7")
+
+
+def test_ace_skips_the_header_block_and_unparseable_rows(tmp_path):
+    """A real export has a preamble ended by BEGIN DATA, and ragged rows.
+
+    Anything before the marker, and any row whose fields are not numbers, is
+    dropped rather than parsed into the series.
+    """
+    text = (
+        "Preamble line that is not data\n"
+        "fp_year fp_doy ACEepoch proton_density proton_temp proton_speed\n"
+        "BEGIN DATA\n"
+        "1998.06301370  24.000000  65145600.000      7.350  8.0000e+04    410.00\n"
+        "1998.06575342  25.000000  65232000.000      bad    7.5000e+04    395.00\n"
+        "1998.06849315  26.000000  65318400.000      5.120  7.5000e+04    395.00\n"
+    )
+    p = tmp_path / "ACE_SWEPAM_Data.txt"
+    p.write_text(text)
+    series = si.parse_ace_density(p)
+    assert_allclose(series.values.value, [7.35, 5.12])
+
+
+def test_ace_rejects_a_file_without_the_epoch_column(tmp_path):
+    p = tmp_path / "bad.txt"
+    p.write_text("fp_year proton_density\n1998.0 7.35\n")
+    with pytest.raises(ValueError, match="no 'ACEepoch' column"):
+        si.parse_ace_density(p)
+
+
+def test_ace_rejects_a_file_whose_rows_are_all_unusable(tmp_path):
+    p = tmp_path / "ACE_SWEPAM_Data.txt"
+    p.write_text(
+        "fp_year fp_doy ACEepoch proton_density proton_temp proton_speed\n"
+        "1998.06027397  23.000000  65059200.000  -9999.900 -9.9999e+03  -9999.90\n"
+    )
+    with pytest.raises(ValueError, match="no usable rows"):
+        si.parse_ace_density(p)
+
+
+def test_get_series_describes_a_parser_that_does_not(drao, monkeypatch):
+    """SOURCES supplies the description when the parser leaves it unset."""
+
+    def bare_parser(path, **kwargs):
+        return si.SolarIndexSeries(np.array([54000.0]), np.array([100.0]) * si.sfu)
+
+    monkeypatch.setitem(
+        si.SOURCES, "f107", si.SOURCES["f107"]._replace(parser=bare_parser)
+    )
+    assert si.get_series("f107", path=drao).description == (
+        si.SOURCES["f107"].description
+    )
+
+
+def test_get_series_survives_a_file_it_cannot_stat(drao, monkeypatch):
+    """A file that goes away between the parse and the stat loses its metadata only.
+
+    The series itself has already been read, so the provenance fields are left
+    unset rather than the whole call failing.
+    """
+
+    def gone(path):
+        raise OSError("no such file")
+
+    monkeypatch.setattr(si.os.path, "getmtime", gone)
+    series = si.get_series("f107", path=drao)
+    assert len(series) == 2
+    assert series.retrieved is None and series.sha256 is None
+
+
+def test_get_series_downloads_and_records_the_url(drao, monkeypatch):
+    """The fetched copy is the second tier, and the URL it came from is recorded."""
+    monkeypatch.delenv(si.pint_solar_env_var, raising=False)
+    monkeypatch.setattr(si, "get_file", lambda filename, **kwargs: str(drao))
+    series = si.get_series("f107", download_policy="never")
+    assert_allclose(series.mjd, [53306, 53307])
+    assert series.url == si.SOURCES["f107"].url_base + "fluxtable.txt"
+
+
+def test_get_series_reports_a_download_that_failed(drao, monkeypatch):
+    """A failed fetch warns and then raises, rather than returning nothing."""
+    monkeypatch.delenv(si.pint_solar_env_var, raising=False)
+
+    def unreachable(filename, **kwargs):
+        raise OSError("network is down")
+
+    monkeypatch.setattr(si, "get_file", unreachable)
+    with pytest.raises(FileNotFoundError, match="No source available"):
+        si.get_series("f107", download_policy="never")
 
 
 @pytest.mark.skipif(

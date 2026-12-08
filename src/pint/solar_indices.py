@@ -767,7 +767,7 @@ def _finish(
     try:
         series.retrieved = Time(os.path.getmtime(path), format="unix", scale="utc")
         series.sha256 = compute_hash(path).hex()
-    except OSError as e:  # a file-like object, or one that has since gone away
+    except OSError as e:  # a file that has gone away, or cannot be stat'ed
         log.debug(f"Could not record metadata for solar index {name}: {e}")
     if series.unit != source.unit:
         warn(
