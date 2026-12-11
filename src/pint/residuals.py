@@ -627,6 +627,7 @@ class Residuals:
                 offset = xhat[0] / norm[0]
                 offset = np.atleast_1d(offset)
                 offset = (offset / self.model.F0.quantity).to(u.s)
+                # store offset in noise_ampls
                 self.noise_ampls["offset"] = offset
             ntmpar = self.model.ntmpar
             for comp in noise_dims:
