@@ -1,7 +1,7 @@
 import os
-import pytest
 from io import StringIO
 
+import astropy.units as u
 import pytest
 from hypothesis import given
 from hypothesis.strategies import sampled_from
@@ -100,6 +100,68 @@ def test_ECL():
     for l in m.as_parfile(format="tempo2").split("\n"):
         if "ECL" in l:
             assert l.split()[-1] == "IERS2003"
+
+
+@pytest.mark.parametrize("ecl", ["", "ECL IAU1976", "ECL IERS2003"])
+def test_tempo2_ecliptic_astrometry(ecl):
+    m = get_model(
+        StringIO(
+            f"""PSR J1234+5678
+F0 1
+PEPOCH 58000
+POSEPOCH 56000
+LAMBDA 37 1 0.000002
+BETA 52
+PMELONG 29 1 0.03
+{ecl}
+"""
+        )
+    )
+    before = m.as_parfile(include_info=False)
+    out = StringIO()
+    m.write_parfile(out, format="tempo2", include_info=False)
+    actual = get_model(StringIO(out.getvalue()))
+
+    assert actual.ECL.value == "IERS2003"
+    source = m.coords_as_ICRS()
+    result = actual.coords_as_ICRS()
+    assert source.separation(result) < 1e-3 * u.uas
+    for attr in ("pm_ra_cosdec", "pm_dec"):
+        assert abs(getattr(source, attr) - getattr(result, attr)) < 1e-11 * u.mas / u.yr
+    assert actual.POSEPOCH.quantity == m.POSEPOCH.quantity
+    for name in ("ELONG", "ELAT", "PMELONG", "PMELAT"):
+        p, q = getattr(m, name), getattr(actual, name)
+        assert (p.frozen, p.uncertainty, p.use_alias) == (
+            q.frozen,
+            q.uncertainty,
+            q.use_alias,
+        )
+        if m.ECL.value == "IERS2003":
+            assert p.quantity == q.quantity
+    assert m.as_parfile(include_info=False) == before
+    assert m.as_parfile(format="tempo2", include_info=False) == out.getvalue()
+
+
+@pytest.mark.parametrize("kom", [0, 83, 370])
+def test_tempo2_ecliptic_ddk_node(kom):
+    m = get_model(os.path.join(datadir, "J1713+0747_ddk_simple.par"))
+    m.ECL.value = "IAU1976"
+    m.KOM.value = kom
+    actual = get_model(StringIO(m.as_parfile(format="tempo2", include_info=False)))
+
+    def node_direction(model):
+        # Astropy position angles are measured north through east.
+        return (
+            model.get_psr_coords()
+            .directional_offset_by(90 * u.deg - model.KOM.quantity, 90 * u.deg)
+            .icrs
+        )
+
+    assert node_direction(m).separation(node_direction(actual)) < 1e-3 * u.uas
+    assert abs(actual.KOM.value - kom) < 1  # preserve the choice of angle wrap
+    assert actual.KOM.uncertainty == m.KOM.uncertainty
+    assert actual.KIN.quantity == m.KIN.quantity
+    assert m.KOM.value == kom
 
 
 def test_DMDATA_N():

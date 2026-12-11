@@ -3316,6 +3316,25 @@ class TimingModel:
                         else alias_translation[p]
                     )
 
+    def _as_tempo2_ecliptic(self) -> "TimingModel":
+        """Return a copy with ecliptic astrometry expressed in TEMPO2's frame."""
+        model = copy.deepcopy(self)
+        target = self.coords_as_ECL(ecl="IERS2003")
+        if "BinaryDDK" in self.components:
+            # KOM is measured east through north. Transform a unit east vector
+            # to find the rotation of the local tangent basis at the pulsar.
+            model.PMELONG.value = 1
+            model.PMELAT.value = 0
+            east = model.coords_as_ECL(ecl="IERS2003")
+            model.KOM.quantity += np.arctan2(east.pm_lat, east.pm_lon_coslat)
+
+        model.ELONG.quantity = target.lon
+        model.ELAT.quantity = target.lat
+        model.PMELONG.quantity = target.pm_lon_coslat
+        model.PMELAT.quantity = target.pm_lat
+        model.ECL.value = "IERS2003"
+        return model
+
     def as_parfile(
         self,
         start_order: List[str] = ["astrometry", "spindown", "dispersion"],
@@ -3341,31 +3360,41 @@ class TimingModel:
             Additional comment string to include in parfile
         format : str, optional
              Parfile output format. PINT outputs in 'tempo', 'tempo2' and 'pint'
-             formats. The default format is `pint`.
+             formats. The default format is `pint`. TEMPO2 output expresses
+             ecliptic positions, proper motions, and the DDK ascending node in
+             IERS2003 at the model's position epoch. Fit flags and supplied
+             parameter uncertainties are retained without covariance propagation.
         """
         if format.lower() not in _parfile_formats:
             raise ValueError(f"parfile format must be one of {_parfile_formats}")
 
         self.validate()
+        model = self
+        if (
+            format.lower() == "tempo2"
+            and "AstrometryEcliptic" in self.components
+            and self.ECL.value != "IERS2003"
+        ):
+            model = self._as_tempo2_ecliptic()
         if include_info:
             info_string = pint.utils.info_string(prefix_string="# ", comment=comment)
             info_string += f"\n# Format: {format.lower()}"
-            info_string += "".join([f"\n# {x}: {self.meta[x]}" for x in self.meta])
+            info_string += "".join([f"\n# {x}: {model.meta[x]}" for x in model.meta])
             result_begin = info_string + "\n"
         else:
             result_begin = ""
         result_end = ""
         result_middle = ""
-        cates_comp = self.get_components_by_category()
+        cates_comp = model.get_components_by_category()
         printed_cate = []
         # make sure TEMPO2 format start with "MODE 1"
         if format.lower() == "tempo2":
             result_begin += "MODE 1\n"
-        for p in self.top_level_params:
+        for p in model.top_level_params:
             # Will print the binary model name in the (outer) binary section
             if p in ("BINARY", "BINARY2"):
                 continue
-            result_begin += getattr(self, p).as_parfile_line(format=format)
+            result_begin += getattr(model, p).as_parfile_line(format=format)
         for cat in start_order:
             if cat not in list(cates_comp.keys()):
                 continue
