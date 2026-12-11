@@ -314,7 +314,7 @@ class LCTemplate:
         """Put the peak of the first component at phase ph."""
         self.mark_cache_dirty()
         if self.shift_mode:
-            self.primitives[0].p[0] = ph
+            self.primitives[0].set_location(ph)
             return
         shift = ph - self.primitives[0].get_location()
         for prim in self.primitives:

@@ -1450,6 +1450,18 @@ class LCEmpiricalFourier(LCPrimitive):
         bk = np.asarray([np.sin(phases * k) for k in harm]).transpose()
         return 1 + 2 * (a * ak + b * bk).sum(axis=1)
 
+    def derivative(self, phases, log10_ens=3, order=1):
+        """Return the first or second derivative with respect to pulse phase."""
+        k = self.harmonics
+        angle = (np.asarray(phases)[..., None] - self.p[0]) * k
+        if order == 1:
+            terms = k * (self.betas * np.cos(angle) - self.alphas * np.sin(angle))
+        elif order == 2:
+            terms = -(k**2) * (self.alphas * np.cos(angle) + self.betas * np.sin(angle))
+        else:
+            raise NotImplementedError
+        return 2 * terms.sum(axis=-1)
+
     def integrate(self, x1, x2):
         """The Fourier expansion by definition includes the entire signal, so
         the norm is always unity."""

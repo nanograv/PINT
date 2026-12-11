@@ -28,6 +28,7 @@ the released changes.
 - ``PLChromNoise`` scales its Fourier basis by ``(CHROMNOISE_FREF/f)**TNCHROMIDX`` instead of a hard-coded 1400 MHz reference (unchanged for the default ``CHROMNOISE_FREF``).
 - ``PLDMNoise`` scales its Fourier basis by ``(DMNOISE_FREF/f)**2`` instead of a hard-coded 1400 MHz reference (unchanged for the default ``DMNOISE_FREF``).
 ### Fixed
+- Fixed phase and uncertainty fitting for empirical Fourier light-curve templates.
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
 ### Removed

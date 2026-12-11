@@ -669,3 +669,31 @@ def test_skewnorm():
     # I1 = lcprimitives.FastBessel(order=1)
     # assert np.all(np.abs(I0(q) / i0(q) - 1) < 1e-2)
     # assert np.all(np.abs(I1(q) / i1(q) - 1) < 1e-2)
+
+
+def test_empirical_fourier_phase_derivatives():
+    primitive = lcprimitives.LCEmpiricalFourier(input_file=[[0.2, 0.1], [-0.04, 0.07]])
+    primitive.set_location(0.23)
+    phases = np.array([0.0, 0.12, 0.46, 0.98])
+    h = 1e-6
+    left, right = primitive(phases - h), primitive(phases + h)
+    np.testing.assert_allclose(
+        primitive.derivative(phases), (right - left) / (2 * h), atol=1e-7
+    )
+    np.testing.assert_allclose(
+        primitive.derivative(phases, order=2),
+        (primitive.derivative(phases + h) - primitive.derivative(phases - h)) / (2 * h),
+        atol=1e-6,
+    )
+
+
+def test_fit_position_empirical_fourier():
+    primitive = lcprimitives.LCEmpiricalFourier(input_file=[[0.2, 0]])
+    template = lctemplate.LCTemplate([primitive], [1.0])
+    phases = np.full(80, 0.14)
+    fitter = lcfitters.LCFitter(template, phases)
+    shift, error = fitter.fit_position()
+    assert shift == pytest.approx(0.14, abs=1e-6)
+    # At the peak of 1 + 0.4 cos(2 pi x), the log likelihood has known curvature.
+    variance = 1.4 / (len(phases) * 0.4 * (2 * np.pi) ** 2)
+    assert error == pytest.approx(np.sqrt(variance))
