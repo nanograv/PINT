@@ -15,6 +15,7 @@ the released changes.
 - ``PLDMNoise`` scales its Fourier basis by ``(DMNOISE_FREF/f)**2`` instead of a hard-coded 1400 MHz reference (unchanged for the default ``DMNOISE_FREF``).
 - Oldestdeps is now python 3.10
 ### Added
+- Can now use INPOP ephemeris
 - Can output model comparison as JSON
 - ``CM_FREF``: reference frequency (MHz) of the chromatic measure, default 1 MHz.
 - ``CHROMNOISE_FREF``: reference frequency (MHz) of the ``PLChromNoise`` amplitude, default 1400 MHz.
