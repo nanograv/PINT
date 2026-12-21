@@ -30,4 +30,5 @@ the released changes.
 ### Fixed
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
+- Fixed ``AbsPhase.get_TZR_toa()`` in ``pint.models.absolute_phase`` to propagate the BIPM version from the input TOAs when constructing the TZR TOA and include it in the TZR cache validation.
 ### Removed

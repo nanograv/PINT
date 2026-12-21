@@ -89,6 +89,7 @@ class AbsPhase(PhaseComponent):
         # If we have cached the TZR TOA and all the TZR* and clock info has not changed, then don't rebuild it
         if self.tz_cache is not None and (
             self.tz_clkc_info["include_bipm"] == clkc_info["include_bipm"]
+            and self.tz_clkc_info["bipm_version"] == clkc_info["bipm_version"]
             and self.tz_planets == toas.planets
             and self.tz_ephem == toas.ephem
             and self.tz_hash
@@ -115,6 +116,7 @@ class AbsPhase(PhaseComponent):
             obs=self.TZRSITE.value,
             freqs=self.TZRFRQ.quantity,
             include_bipm=clkc_info["include_bipm"],
+            bipm_version=clkc_info["bipm_version"],
             ephem=toas.ephem,
             planets=toas.planets,
             tzr=True,
@@ -122,7 +124,7 @@ class AbsPhase(PhaseComponent):
         log.debug("Done with TZR_toa")
         self.tz_cache = tz
         self.tz_hash = hash((self.TZRMJD.value, self.TZRSITE.value, self.TZRFRQ.value))
-        self.tz_clkc_info = clkc_info
+        self.tz_clkc_info = clkc_info.copy()
         self.tz_planets = toas.planets
         self.tz_ephem = toas.ephem
         return tz
