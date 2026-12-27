@@ -30,4 +30,5 @@ the released changes.
 ### Fixed
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
+- `convert_binary` from ELL1/ELL1H to ELL1k: `LNEDOT` and `OMDOT` were too small by a factor of the eccentricity.
 ### Removed
