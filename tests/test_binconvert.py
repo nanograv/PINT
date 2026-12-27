@@ -379,3 +379,33 @@ def test_ELL1_ELL1H():
     mout = pint.binaryconvert.convert_binary(m, "ELL1H", useSTIGMA=False, NHARMS=3)
     assert "H4" not in mout.components["BinaryELL1H"].binary_instance.fit_params
     assert mout.NHARMS.value == 3
+
+
+@pytest.mark.parametrize("binary", ["ELL1", "ELL1H"])
+def test_ELL1_to_ELL1k_derivatives(binary):
+    """Check LNEDOT and OMDOT against the values used to compute EPS1DOT and EPS2DOT."""
+    ecc = 2e-5
+    om = 40 * u.deg
+    lnedot = 1e-3 / u.yr
+    omdot = 0.5 * u.deg / u.yr
+
+    m = pint.binaryconvert.convert_binary(
+        get_model(io.StringIO(parELL1)), binary, **kwargs.get(binary, {})
+    )
+    # EPS1 = ECC * sin(OM), EPS2 = ECC * cos(OM), and their time derivatives
+    omdot_rad = omdot.to(u.rad / u.yr) / u.rad
+    m.EPS1.quantity = ecc * np.sin(om)
+    m.EPS2.quantity = ecc * np.cos(om)
+    m.EPS1DOT.quantity = ecc * (lnedot * np.sin(om) + omdot_rad * np.cos(om))
+    m.EPS2DOT.quantity = ecc * (lnedot * np.cos(om) - omdot_rad * np.sin(om))
+
+    mout = pint.binaryconvert.convert_binary(m, "ELL1k")
+    assert np.isclose(mout.LNEDOT.quantity, lnedot, rtol=1e-9, atol=0)
+    assert np.isclose(mout.OMDOT.quantity, omdot, rtol=1e-9, atol=0)
+
+    # atol=0 because EPS1DOT and EPS2DOT are far below the default of 1e-8
+    mback = pint.binaryconvert.convert_binary(mout, "ELL1")
+    for p in ["EPS1DOT", "EPS2DOT"]:
+        assert np.isclose(
+            getattr(mback, p).quantity, getattr(m, p).quantity, rtol=1e-9, atol=0
+        )

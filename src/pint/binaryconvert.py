@@ -388,8 +388,8 @@ def _ELL1_to_ELL1k(model: pint.models.TimingModel) -> Tuple[u.Quantity]:
     eps1dot = model.EPS1DOT.as_ufloat(u.Hz)
     eps2dot = model.EPS2DOT.as_ufloat(u.Hz)
     ecc = umath.sqrt(eps1**2 + eps2**2)
-    lnedot = (eps1 * eps1dot + eps2 * eps2dot) / ecc
-    omdot = (eps2 * eps1dot - eps1 * eps2dot) / ecc
+    lnedot = (eps1 * eps1dot + eps2 * eps2dot) / ecc**2
+    omdot = (eps2 * eps1dot - eps1 * eps2dot) / ecc**2
 
     with u.set_enabled_equivalencies(u.dimensionless_angles()):
         lnedot_unc = lnedot.s / u.s if lnedot.s > 0 else None
