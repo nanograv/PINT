@@ -100,7 +100,7 @@ class ELL1kmodel(ELL1model):
         return -self.d_eps1_d_EPS2()
 
     def d_eps2_d_EPS2(self):
-        return -self.d_eps1_d_EPS1()
+        return self.d_eps1_d_EPS1()
 
     def d_eps2_d_OMDOT(self):
         dt = self.ttasc()

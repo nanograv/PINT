@@ -206,3 +206,18 @@ def test_compare_ell1(model_and_toas_no_evol):
     diff -= np.mean(diff)
 
     assert np.allclose(diff, 0)
+
+
+def test_d_eps2_d_EPS2_matches_finite_difference(model_and_toas):
+    model, toas = model_and_toas
+    val = model.EPS2.value
+    step = 1e-5
+
+    m_plus = get_model(StringIO(model.as_parfile()))
+    m_minus = get_model(StringIO(model.as_parfile()))
+    m_plus.EPS2.value = val + step
+    m_minus.EPS2.value = val - step
+
+    d_num = ((m_plus.delay(toas) - m_minus.delay(toas)) / (2.0 * step)).to_value("s")
+    d_ana = model.d_delay_d_param(toas, "EPS2").to_value("s")
+    np.testing.assert_allclose(d_ana, d_num, rtol=1e-4, atol=1e-12)
