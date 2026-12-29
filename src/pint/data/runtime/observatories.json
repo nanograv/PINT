@@ -1314,12 +1314,12 @@
             "jbmk3"
         ],
         "itrf_xyz": [
-            383395.727,
+            3833395.727,
             -173759.585,
             5077751.313
         ],
         "fullname": "The Mark III telescope at Jodrell Bank Observatory",
-        "origin": "Imported from TEMPO2 observatories.dat 2021 June 7.  However, it is likely incorrect (shows up as north of Greenland)."
+        "origin": "Imported from TEMPO2 observatories.dat 2021 June 7.  The x coordinate there, 383395.727, put the telescope north of Greenland; it most likely lacks a digit and was changed to 3833395.727 (see issue #1669)."
     },
     "tabley": {
         "aliases": [
