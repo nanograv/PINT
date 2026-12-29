@@ -30,4 +30,5 @@ the released changes.
 ### Fixed
 - Updated coordinates of Keck in CI testing to reflect new astropy values
 - Unclear error during CI on macos related to ``TopoObs.separation()``
+- Position of the Jodrell Bank Mark III telescope (`mkiii`): x coordinate 383395.727 -> 3833395.727 m, which most likely lacked a digit (#1669)
 ### Removed
